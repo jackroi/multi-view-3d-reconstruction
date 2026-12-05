@@ -356,13 +356,14 @@ mv3d/
 ## Limitations
 
 - Space carving recovers the visual hull: concavities that never appear
-  on the silhouette's border (e.g. the inside of a cup) cannot be carved.
+  on the silhouette's border (e.g. the inside of a bowl) cannot be carved.
 - The cup holding the object is part of the silhouette, so a thin cone of
   voxels just above its top always projects inside it and cannot be
   removed: it appears as a short yellow base under the objects.
-- Some parameters are tuned for these videos: the region of the image
-  where the marker is searched, the blue range of the background, the
-  watershed seeds, and the carved volume.
+- The model is only as good as the silhouettes. The gap between the legs
+  of the triceratops (`obj02`) is not carved because the segmentation
+  labels it as foreground. Tuning the segmentation fixes it, but it is
+  left as is to show how segmentation errors carry over to the model.
 
 
 ## License
