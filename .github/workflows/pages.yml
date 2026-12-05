@@ -29,14 +29,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # Only the object videos are needed. They are cached, so they count
       # against the Git LFS bandwidth only when they change.
       - name: List the videos stored in Git LFS
         run: git lfs ls-files --long --include "data/obj*.mp4" | tee lfs-videos.txt
       - name: Restore the cached videos
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .git/lfs/objects
           key: lfs-videos-${{ hashFiles('lfs-videos.txt') }}
@@ -44,7 +44,7 @@ jobs:
         run: git lfs pull --include "data/obj*.mp4"
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -68,7 +68,7 @@ jobs:
             --link "Code" "https://github.com/jackroi/multi-view-3d-reconstruction"
 
       - name: Upload the site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -81,4 +81,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
