@@ -1,3 +1,6 @@
+# Outputs of the programs
+out/
+
 # Created by https://www.toptal.com/developers/gitignore/api/linux,macos,windows,python,opencv,vim,visualstudiocode,jupyternotebooks
 # Edit at https://www.toptal.com/developers/gitignore?templates=linux,macos,windows,python,opencv,vim,visualstudiocode,jupyternotebooks
 
