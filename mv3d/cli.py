@@ -2,7 +2,7 @@
 
 Usage:
 
-    python -m mv3d [-h] {calibrate,segment,evaluate,detect,ar,carve} ...
+    python -m mv3d [-h] {calibrate,segment,evaluate,detect,ar,carve,view} ...
 
 Commands:
     calibrate   calibrate the camera from a video of a chessboard
@@ -11,6 +11,7 @@ Commands:
     detect      detect the marker on the turntable
     ar          draw augmented reality objects on top of the object
     carve       reconstruct the object with space carving
+    view        view the reconstructed models in the browser
 
 To obtain more detailed usage information read the documentation
 or use the command line help:
@@ -28,10 +29,11 @@ import glob
 import os
 import sys
 import time
+import webbrowser
 from typing import Any, List, Optional, Sequence, Tuple
 
 from mv3d import augmented_reality, calibration, carving, detection, evaluation
-from mv3d import segmentation
+from mv3d import segmentation, viewer
 from mv3d.camera import Camera
 from mv3d.detection import MarkerTable, MarkerTracker
 from mv3d.fileio import DEFAULT_CAMERA_PATH, InputError, basename_no_ext
@@ -533,6 +535,25 @@ def carve_cmd(args: argparse.Namespace) -> None:
 
 
 # ---------------------------------------------------------------------------
+# view
+# ---------------------------------------------------------------------------
+
+def view_cmd(args: argparse.Namespace) -> None:
+    """Writes the HTML viewer of the given models, and opens it."""
+
+    output = args.output or os.path.join(
+        os.path.dirname(args.models[0]) or ".", "viewer.html")
+
+    viewer.write_viewer(args.models, output)
+    print(f"Viewer saved to `{output}`")
+
+    if not args.no_open:
+        url = "file://" + os.path.abspath(output)
+        if not webbrowser.open(url):
+            print(f"Open {url} in a browser")
+
+
+# ---------------------------------------------------------------------------
 # helpers shared by ar and carve
 # ---------------------------------------------------------------------------
 
@@ -985,6 +1006,31 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     add_sources_args(parser_carve)
     add_rotate_arg(parser_carve)
     parser_carve.set_defaults(func=carve_cmd)
+
+    # ---- view ------------------------------------------------------------
+    parser_view = subparsers.add_parser(
+        "view",
+        help="view the reconstructed models in the browser",
+        description="Write a self-contained HTML page (no internet needed) "
+                    "with an interactive 3D view of the given voxel models, "
+                    "and open it in the default browser."
+    )
+    parser_view.add_argument(
+        "models",
+        nargs="+",
+        help="voxel point clouds written by `carve` (<video>_voxels.ply)"
+    )
+    parser_view.add_argument(
+        "-o",
+        "--output",
+        help="output HTML file, default viewer.html next to the first model"
+    )
+    parser_view.add_argument(
+        "--no-open",
+        action="store_true",
+        help="do not open the page in the browser"
+    )
+    parser_view.set_defaults(func=view_cmd)
 
     # parse arguments
     return parser.parse_args(argv)

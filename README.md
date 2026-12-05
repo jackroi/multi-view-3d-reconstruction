@@ -26,7 +26,7 @@ calibrated camera. Everything is implemented in Python with only
    grid using every frame of the video.
 7. **Voxel coloring**: surface voxels colored from the frames where they
    are visible (z-buffer visibility, normal-weighted averaging), exported
-   as PLY files for MeshLab or Blender.
+   as PLY files, with a built-in offline viewer.
 
 | Carving | Augmented reality |
 | :---: | :---: |
@@ -83,7 +83,14 @@ This produces, in `out/`:
 | `obj01_carving.mp4` | debug video of the carving process |
 | `obj01_model.mp4` | each frame side by side with the model rendered from the same viewpoint |
 
-The PLY files can be opened with [MeshLab](https://www.meshlab.net/),
+To look at the models, write a local viewer page and open it in the
+browser (it works offline, without any extra dependency):
+
+```bash
+python -m mv3d view out/obj01_voxels.ply
+```
+
+The PLY files can also be opened with [MeshLab](https://www.meshlab.net/),
 Blender, CloudCompare, etc. Coordinates are in millimeters, in the
 reference frame of the marker (Z pointing up, the marker lies on Z = 0).
 
@@ -293,6 +300,23 @@ Results on a 4-core laptop, debug videos included:
 | obj04 | 607 / 607 | 0.59 / 1.21 px | 26 618 | 49 s |
 
 
+### `view`: local 3D viewer
+
+```bash
+python -m mv3d view MODELS... [-o OUTPUT] [--no-open]
+```
+
+Writes a single self-contained HTML page (`viewer.html` next to the first
+model by default) with an interactive WebGL view of the given voxel point
+clouds, and opens it in the default browser. Drag to orbit, scroll to
+zoom, right-drag or shift-drag to pan. The page needs no internet access
+and can be shared as a single file.
+
+```bash
+python -m mv3d view out/obj0{1,2,3,4}_voxels.ply
+```
+
+
 ## Project structure
 
 ```
@@ -307,7 +331,8 @@ mv3d/
 ├── pose.py                pose estimation, projection, re-projection error
 ├── augmented_reality.py   augmented reality rendering
 ├── carving.py             space carving, voxel coloring, rendering
-├── ply.py                 PLY writer
+├── ply.py                 PLY reader and writer
+├── viewer.py              local HTML/WebGL viewer of the models
 ├── drawing.py             drawing helpers for the debug videos
 └── fileio.py              video and json helpers
 ```

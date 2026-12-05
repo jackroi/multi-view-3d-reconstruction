@@ -1,12 +1,13 @@
-"""PLY files writer.
+"""PLY files reader and writer.
 
-Writes binary (little endian) PLY files, readable by MeshLab, Blender,
+Reads and writes binary (little endian) PLY files, readable by MeshLab, Blender,
 CloudCompare, etc. (see http://paulbourke.net/dataformats/ply/).
 
 Provides:
     - `write_point_cloud`: a list of points (e.g. voxel centers),
       with optional colors and normals;
-    - `write_mesh`: a polygonal mesh with optional vertex colors.
+    - `write_mesh`: a polygonal mesh with optional vertex colors;
+    - `read_vertices`: the vertices of a PLY file (e.g. a point cloud).
 """
 
 
@@ -129,3 +130,57 @@ def write_mesh(path: str,
         f.write(("\n".join(header) + "\n").encode("ascii"))
         f.write(vertex_data.tobytes())
         f.write(face_data.tobytes())
+
+
+# PLY property types and the corresponding numpy types
+_PLY_TYPES = {
+    "char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1",
+    "short": "i2", "int16": "i2", "ushort": "u2", "uint16": "u2",
+    "int": "i4", "int32": "i4", "uint": "u4", "uint32": "u4",
+    "float": "f4", "float32": "f4", "double": "f8", "float64": "f8",
+}
+
+
+def read_vertices(path: str) -> np.ndarray:
+    """Reads the vertices of a binary (little endian) PLY file, such as the
+    point clouds written by `write_point_cloud`.
+
+    Args:
+        path: The path of the PLY file.
+
+    Returns:
+        A structured array with one record per vertex, and one field per
+        vertex property (e.g. "x", "y", "z", "red", "green", "blue").
+
+    Raises:
+        ValueError: If the file is not a supported PLY file.
+    """
+
+    with open(path, "rb") as f:
+        data = f.read()
+
+    end = data.find(b"end_header\n")
+    if not data.startswith(b"ply") or end < 0:
+        raise ValueError(f"`{path}` is not a PLY file")
+    header = data[:end].decode("ascii").splitlines()
+    if "format binary_little_endian 1.0" not in header:
+        raise ValueError(f"`{path}`: only binary little endian PLY files "
+                         "are supported")
+
+    # the vertex element must be the first one
+    count, fields, element = 0, [], None
+    for line in header:
+        tokens = line.split()
+        if tokens[0] == "element":
+            element = tokens[1]
+            if element == "vertex":
+                count = int(tokens[2])
+            elif not fields:
+                raise ValueError(f"`{path}`: the vertices must come first")
+        elif tokens[0] == "property" and element == "vertex":
+            if tokens[1] == "list":
+                raise ValueError(f"`{path}`: unsupported vertex property")
+            fields.append((tokens[2], "<" + _PLY_TYPES[tokens[1]]))
+
+    return np.frombuffer(data, dtype=np.dtype(fields), count=count,
+                         offset=end + len(b"end_header\n"))

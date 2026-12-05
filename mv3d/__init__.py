@@ -19,6 +19,7 @@ Modules:
     - `pose`: camera pose estimation and projection.
     - `augmented_reality`: augmented reality rendering.
     - `carving`: space carving and voxel coloring.
-    - `ply`: PLY file writer.
+    - `ply`: PLY file reader and writer.
+    - `viewer`: local HTML/WebGL viewer of the reconstructed models.
     - `cli`: command line interface (`python -m mv3d`).
 """
