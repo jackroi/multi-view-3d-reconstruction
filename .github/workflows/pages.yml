@@ -61,7 +61,7 @@ jobs:
       - name: Build the viewer
         run: |
           python -m mv3d view out/obj0{1,2,3,4}_voxels.ply -o site/index.html --no-open \
-            --names "Bird plush" "Triceratops" "Cracker pack" "Statuette" \
+            --names "Toucan plush" "Triceratops" "Cracker pack" "Statuette" \
             --title "Multi-view 3D Reconstruction" \
             --description "Colored voxel models of four objects, reconstructed by space carving from turntable videos, with the camera pose of each frame estimated from a fiducial marker." \
             --link "Write-up" "https://jackroi.github.io/projects/multi-view-3d-reconstruction/" \
