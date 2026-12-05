@@ -3,7 +3,9 @@
 Converts one or more voxel point clouds (the `<video>_voxels.ply` files
 written by `carve`) into a single self-contained HTML page, that renders
 the models with WebGL in any browser, without internet access or
-external libraries.
+external libraries. The same page can be published on the web (e.g. GitHub
+Pages) and embedded in other pages with an iframe: with `?embed` in its URL
+it fills the frame with the 3D view only.
 
 Only the exposed faces of the voxels are stored in the page, each with
 the color of its voxel, slightly darkened depending on the direction
@@ -16,7 +18,8 @@ from __future__ import annotations
 import base64
 import json
 import os
-from typing import List
+import html
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -28,7 +31,7 @@ from mv3d.fileio import InputError, basename_no_ext
 DEFAULT_RGB = (160, 160, 160)
 
 
-def load_model(path: str) -> dict:
+def load_model(path: str, name: Optional[str] = None) -> dict:
     """Loads a voxel point cloud and prepares it for the viewer.
 
     The voxel grid is recovered from the voxel centers (they lie on a
@@ -37,6 +40,8 @@ def load_model(path: str) -> dict:
 
     Args:
         path: The path of the PLY point cloud (voxel centers).
+        name: The name of the model shown in the viewer, default the file
+            name without the `_voxels.ply` suffix.
 
     Returns:
         The model, as a json-serializable dict. Its `data` field contains,
@@ -109,7 +114,7 @@ def load_model(path: str) -> dict:
     size = xyz.max(axis=0) - box_min + voxel_size
 
     return {
-        "name": basename_no_ext(path).replace("_voxels", ""),
+        "name": name or basename_no_ext(path).replace("_voxels", ""),
         "origin": (box_min - voxel_size / 2).round(4).tolist(),
         "voxelSize": round(voxel_size, 6),
         "voxels": int(len(xyz)),
@@ -119,25 +124,49 @@ def load_model(path: str) -> dict:
     }
 
 
-def write_viewer(ply_paths: List[str], output_path: str) -> None:
+def write_viewer(ply_paths: List[str],
+                 output_path: str,
+                 names: Optional[Sequence[str]] = None,
+                 title: str = "Voxel Models",
+                 description: str = "",
+                 links: Sequence[Tuple[str, str]] = ()) -> None:
     """Writes the HTML viewer of the given voxel point clouds.
 
     Args:
         ply_paths: The paths of the PLY point clouds.
         output_path: The path of the output HTML file.
+        names: The names of the models shown in the viewer (one per point
+            cloud), default the file names.
+        title: The title of the page.
+        description: A short text shown below the title.
+        links: The (text, url) pairs of the links shown below the title
+            (e.g. to the source code).
+
+    Raises:
+        InputError: If the number of names does not match the models.
     """
 
-    models = [ load_model(path) for path in ply_paths ]
+    if names is not None and len(names) != len(ply_paths):
+        raise InputError(f"{len(names)} names given for "
+                         f"{len(ply_paths)} models")
+    names = names or [None] * len(ply_paths)
+    models = [ load_model(path, name) for path, name in zip(ply_paths, names) ]
 
     # json embedded in a <script> element: "</" must not appear in it
     payload = json.dumps(models).replace("</", "<\\/")
-    html = _TEMPLATE.replace("__MODELS__", payload)
+    intro = " ".join(
+        [html.escape(description)] +
+        [f'<a href="{html.escape(url)}">{html.escape(text)}</a>'
+         for text, url in links])
+    page = (_TEMPLATE.replace("__TITLE__", html.escape(title))
+                     .replace("__INTRO__", intro)
+                     .replace("__MODELS__", payload))
 
     parent = os.path.dirname(output_path)
     if parent:
         os.makedirs(parent, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html)
+        f.write(page)
 
 
 _TEMPLATE = r"""<!doctype html>
@@ -145,7 +174,7 @@ _TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voxel Models</title>
+<title>__TITLE__</title>
 <style>
   :root {
     --bg: #f3f5f8; --surface: #ffffff; --fg: #18202c; --muted: #5b6678;
@@ -167,6 +196,9 @@ _TEMPLATE = r"""<!doctype html>
   .page { max-width: 1180px; margin: 0 auto; padding: 24px 16px 32px;
           display: grid; gap: 16px; }
   h1 { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+  .intro { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
+  .intro:empty { display: none; }
+  .intro a { color: var(--fg); margin-left: 0.4em; }
   .picker { display: flex; flex-wrap: wrap; gap: 8px; }
   button { font: 500 0.9rem/1 var(--font); color: var(--fg);
            background: var(--surface); border: 1px solid var(--rule);
@@ -188,7 +220,10 @@ _TEMPLATE = r"""<!doctype html>
          justify-content: space-between; pointer-events: none; }
   .hint { font-size: 0.78rem; color: var(--muted); }
   .bar .buttons { display: flex; gap: 6px; pointer-events: auto; }
-  .bar button { border-radius: 8px; padding: 8px 11px; font-size: 0.82rem; }
+  .bar button, .bar a { border-radius: 8px; padding: 8px 11px; font-size: 0.82rem; }
+  .bar a { font: 500 0.82rem/1 var(--font); color: var(--fg); text-decoration: none;
+           background: var(--surface); border: 1px solid var(--rule); }
+  .bar a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .bar button[aria-pressed="true"] { border-color: var(--accent);
            box-shadow: inset 0 -2px 0 var(--accent); }
   aside { background: var(--surface); border: 1px solid var(--rule);
@@ -201,11 +236,25 @@ _TEMPLATE = r"""<!doctype html>
   dd { margin: 0; text-align: right; font-family: var(--mono);
        font-variant-numeric: tabular-nums; }
   .error { padding: 24px; color: var(--muted); }
+  /* embedded in another page (?embed): only the 3D view, filling the frame */
+  #full { display: none; }
+  body.embed { background: var(--stage); }
+  body.embed header, body.embed aside { display: none; }
+  body.embed .page, body.embed .viewer { display: block; padding: 0; max-width: none; }
+  body.embed .stage { position: fixed; inset: 0; border-radius: 0; aspect-ratio: auto;
+           max-height: none; touch-action: pan-y; }
+  body.embed .picker { position: fixed; top: 10px; left: 10px; right: 10px; z-index: 1; gap: 6px; }
+  body.embed .picker button { padding: 7px 12px; font-size: 0.82rem; }
+  body.embed #full { display: inline-block; }
+  @media (max-width: 560px) { body.embed .hint { display: none; } }
 </style>
 </head>
 <body>
 <div class="page">
-  <h1>Voxel Models</h1>
+  <header>
+    <h1>__TITLE__</h1>
+    <p class="intro">__INTRO__</p>
+  </header>
   <div class="picker" id="picker" role="tablist" aria-label="Model"></div>
   <div class="viewer">
     <div class="stage" id="stage">
@@ -216,6 +265,7 @@ _TEMPLATE = r"""<!doctype html>
           <button id="spin" type="button" aria-pressed="true">Spin</button>
           <button id="guides" type="button" aria-pressed="true">Turntable</button>
           <button id="reset" type="button">Reset view</button>
+          <a id="full" target="_top">Full view</a>
         </div>
       </div>
     </div>
@@ -237,6 +287,13 @@ _TEMPLATE = r"""<!doctype html>
 <script>
 "use strict";
 const MODELS = JSON.parse(document.getElementById("models").textContent);
+const params = new URLSearchParams(location.search);
+const embed = params.has("embed");
+if (embed) {
+  document.body.classList.add("embed");
+  document.querySelector(".hint").textContent =
+    "Drag to orbit · ctrl + scroll or pinch to zoom · double-click to reset";
+}
 
 // faces of a voxel (offsets from its minimum corner), in the bit order of
 // the face mask: +x, -x, +y, -y, +z, -z (marker frame, z pointing up)
@@ -426,6 +483,8 @@ function select(index) {
   document.getElementById("s-w").textContent = fmt(model.size[0]) + " mm";
   document.getElementById("s-d").textContent = fmt(model.size[1]) + " mm";
   document.getElementById("s-h").textContent = fmt(model.size[2]) + " mm";
+  document.getElementById("full").href =
+    location.pathname + (index ? "?model=" + index : "");
   home = { az: 0.6, el: 0.38, dist: current.radius / Math.sin(cam.fov / 2) * 1.15,
            target: current.center.slice() };
   resetView();
@@ -491,6 +550,8 @@ const release = (e) => { pointers.delete(e.pointerId); pinch = null; };
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
 canvas.addEventListener("wheel", (e) => {
+  // when embedded, plain scrolling scrolls the page (trackpad pinch sets ctrlKey)
+  if (embed && !e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
   cam.dist *= Math.exp(e.deltaY * 0.001);
 }, { passive: false });
@@ -502,8 +563,9 @@ function cssColor(name) {
   const h = v.replace("#", "");
   return [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255);
 }
-let last = performance.now();
+let last = performance.now(), visible = true, running = true;
 function draw(now) {
+  if (!visible) { running = false; return; }
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (spinning && pointers.size === 0) cam.az += dt * 0.45;
@@ -539,7 +601,19 @@ function draw(now) {
   requestAnimationFrame(draw);
 }
 
-select(0);
+// stop rendering while the view is scrolled out of sight
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver((entries) => {
+    visible = entries[entries.length - 1].isIntersecting;
+    if (visible && !running) {
+      running = true;
+      last = performance.now();
+      requestAnimationFrame(draw);
+    }
+  }).observe(canvas);
+}
+
+select(Math.min(MODELS.length - 1, Math.max(0, parseInt(params.get("model"), 10) || 0)));
 requestAnimationFrame(draw);
 </script>
 </body>

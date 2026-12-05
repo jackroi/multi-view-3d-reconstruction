@@ -3,6 +3,9 @@
 Reconstruct a colored 3D model of an object from a single video of it
 spinning on a turntable, and draw virtual objects on top of it.
 
+**[Interactive 3D viewer](https://jackroi.github.io/multi-view-3d-reconstruction/)**
+· **[Write-up](https://jackroi.github.io/projects/multi-view-3d-reconstruction/)**
+
 ![Reconstruction](assets/reconstruction.jpg)
 
 The object sits on a rotating turntable together with a circular fiducial
@@ -303,18 +306,30 @@ Results on a 4-core laptop, debug videos included:
 ### `view`: local 3D viewer
 
 ```bash
-python -m mv3d view MODELS... [-o OUTPUT] [--no-open]
+python -m mv3d view MODELS... [-o OUTPUT] [--names NAME...] [--title TITLE]
+                    [--description TEXT] [--link TEXT URL]... [--no-open]
 ```
 
 Writes a single self-contained HTML page (`viewer.html` next to the first
 model by default) with an interactive WebGL view of the given voxel point
 clouds, and opens it in the default browser. Drag to orbit, scroll to
 zoom, right-drag or shift-drag to pan. The page needs no internet access
-and can be shared as a single file.
+and can be shared as a single file. `--names` sets the names of the
+models, and `--title`, `--description` and `--link` the header of the
+page.
 
 ```bash
 python -m mv3d view out/obj0{1,2,3,4}_voxels.ply
 ```
+
+The same page can be published on the web. Opened with `?embed` in its URL
+it shows only the 3D view, filling the frame, to be embedded in another
+page with an `<iframe>` (plain scrolling scrolls the page, ctrl + scroll or
+pinch zooms), and `?model=N` selects the model shown first. The
+[GitHub Pages workflow](.github/workflows/pages.yml) reconstructs the four
+objects from the raw videos and publishes the
+[viewer](https://jackroi.github.io/multi-view-3d-reconstruction/) on every
+change to the code, parameters or data.
 
 
 ## Project structure
@@ -332,7 +347,7 @@ mv3d/
 ├── augmented_reality.py   augmented reality rendering
 ├── carving.py             space carving, voxel coloring, rendering
 ├── ply.py                 PLY reader and writer
-├── viewer.py              local HTML/WebGL viewer of the models
+├── viewer.py              HTML/WebGL viewer of the models (offline or on the web)
 ├── drawing.py             drawing helpers for the debug videos
 └── fileio.py              video and json helpers
 ```

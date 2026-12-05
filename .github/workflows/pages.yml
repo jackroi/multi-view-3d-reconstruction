@@ -1,0 +1,84 @@
+# Reconstructs the four objects from the raw turntable videos and publishes
+# the interactive 3D viewer to GitHub Pages:
+# https://jackroi.github.io/multi-view-3d-reconstruction/
+name: Publish the 3D viewer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mv3d/**"
+      - "params/**"
+      - "data/obj*.mp4"
+      - "requirements.txt"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time, without cancelling the one in progress
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # Only the object videos are needed. They are cached, so they count
+      # against the Git LFS bandwidth only when they change.
+      - name: List the videos stored in Git LFS
+        run: git lfs ls-files --long --include "data/obj*.mp4" | tee lfs-videos.txt
+      - name: Restore the cached videos
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs/objects
+          key: lfs-videos-${{ hashFiles('lfs-videos.txt') }}
+      - name: Download the videos
+        run: git lfs pull --include "data/obj*.mp4"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install the dependencies
+        # headless OpenCV: the runner has no display
+        run: pip install "numpy>=1.23" "opencv-python-headless>=4.6"
+
+      - name: Reconstruct the objects
+        run: |
+          python -m mv3d carve data/obj0{1,2,3,4}.mp4 -o out --no-video \
+            -p params/segmentation/custom_obj0{1,2,3,4}.json
+
+      - name: Build the viewer
+        run: |
+          python -m mv3d view out/obj0{1,2,3,4}_voxels.ply -o site/index.html --no-open \
+            --names "Bird plush" "Triceratops" "Cracker pack" "Statuette" \
+            --title "Multi-view 3D Reconstruction" \
+            --description "Colored voxel models of four objects, reconstructed by space carving from turntable videos, with the camera pose of each frame estimated from a fiducial marker." \
+            --link "Write-up" "https://jackroi.github.io/projects/multi-view-3d-reconstruction/" \
+            --link "Code" "https://github.com/jackroi/multi-view-3d-reconstruction"
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

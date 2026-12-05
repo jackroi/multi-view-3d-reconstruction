@@ -544,7 +544,9 @@ def view_cmd(args: argparse.Namespace) -> None:
     output = args.output or os.path.join(
         os.path.dirname(args.models[0]) or ".", "viewer.html")
 
-    viewer.write_viewer(args.models, output)
+    viewer.write_viewer(args.models, output, names=args.names,
+                        title=args.title, description=args.description,
+                        links=args.link or ())
     print(f"Viewer saved to `{output}`")
 
     if not args.no_open:
@@ -1024,6 +1026,29 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "-o",
         "--output",
         help="output HTML file, default viewer.html next to the first model"
+    )
+    parser_view.add_argument(
+        "--names",
+        nargs="+",
+        help="names of the models shown in the viewer (one per model), "
+             "default the file names"
+    )
+    parser_view.add_argument(
+        "--title",
+        default="Voxel Models",
+        help="title of the page, default %(default)s"
+    )
+    parser_view.add_argument(
+        "--description",
+        default="",
+        help="short text shown below the title"
+    )
+    parser_view.add_argument(
+        "--link",
+        nargs=2,
+        action="append",
+        metavar=("TEXT", "URL"),
+        help="link shown below the title (repeatable)"
     )
     parser_view.add_argument(
         "--no-open",
