@@ -394,7 +394,8 @@ def detect_cmd(args: argparse.Namespace) -> None:
                                     output_csv_path,
                                     args.fps,
                                     args.flow,
-                                    args.corner_sub_pix)
+                                    args.corner_sub_pix,
+                                    args.rotate)
 
         else:
             # program run in "reverse" mode (draw the csv into the video)
@@ -406,7 +407,8 @@ def detect_cmd(args: argparse.Namespace) -> None:
             detection.draw_csv(video_path,
                                output_video_path,
                                args.csv[i],
-                               args.fps)
+                               args.fps,
+                               args.rotate)
 
 
 # ---------------------------------------------------------------------------
@@ -454,7 +456,8 @@ def ar_cmd(args: argparse.Namespace) -> None:
                                            camera,
                                            markers,
                                            silhouettes,
-                                           args.fps)
+                                           args.fps,
+                                           args.rotate)
 
 
 def get_pose_estimation_methods(pose_method_name_cli: str
@@ -509,6 +512,7 @@ def carve_cmd(args: argparse.Namespace) -> None:
         color_step=args.color_step,
         debug_video=not args.no_video,
         output_fps=args.fps,
+        rotation=args.rotate,
     )
 
     for i, video_path in enumerate(args.videos):
@@ -609,6 +613,20 @@ def add_tracking_args(parser: argparse.ArgumentParser) -> None:
         default=3,
         help="window size of the corner refinement function "
              "(0 means disabled), default 3"
+    )
+
+
+def add_rotate_arg(parser: argparse.ArgumentParser) -> None:
+    """Adds the rotation of the output videos."""
+
+    parser.add_argument(
+        "--rotate",
+        type=int,
+        choices=[0, 90, 180, 270],
+        default=90,
+        help="rotate the output videos clockwise by this angle (degrees); "
+             "the default 90 shows upright the objects of the videos in "
+             "data/, which are recorded sideways"
     )
 
 
@@ -836,6 +854,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
              "the given video(s)"
     )
     add_tracking_args(parser_detect)
+    add_rotate_arg(parser_detect)
     parser_detect.set_defaults(func=detect_cmd)
 
     # ---- ar --------------------------------------------------------------
@@ -875,6 +894,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="fps of the output video, default same as input"
     )
     add_sources_args(parser_ar)
+    add_rotate_arg(parser_ar)
     parser_ar.set_defaults(func=ar_cmd)
 
     # ---- carve -----------------------------------------------------------
@@ -963,6 +983,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="fps of the debug videos, default same as input"
     )
     add_sources_args(parser_carve)
+    add_rotate_arg(parser_carve)
     parser_carve.set_defaults(func=carve_cmd)
 
     # parse arguments

@@ -3,10 +3,21 @@
 
 from __future__ import annotations
 
-from typing import Sequence, Tuple
+from typing import Iterable, Sequence, Tuple
 
 import cv2 as cv
 import numpy as np
+
+from mv3d.fileio import create_video_writer
+
+
+# supported rotations (degrees, clockwise) of the output videos
+ROTATIONS = {
+    0: None,
+    90: cv.ROTATE_90_CLOCKWISE,
+    180: cv.ROTATE_180,
+    270: cv.ROTATE_90_COUNTERCLOCKWISE,
+}
 
 
 def draw_text_border(img: np.ndarray,
@@ -178,3 +189,92 @@ def cartesian_axes_coords(size: float) -> np.ndarray:
         [0, 0, size],       # Z
     ],
     dtype=np.float32)
+
+
+def rotate_image(img: np.ndarray, rotation: int) -> np.ndarray:
+    """Rotates an image clockwise by `rotation` degrees (0, 90, 180, 270)."""
+
+    code = ROTATIONS[rotation]
+    return img if code is None else cv.rotate(img, code)
+
+
+def rotated_size(size: Tuple[int, int], rotation: int) -> Tuple[int, int]:
+    """Returns the (width, height) of an image of the given size,
+    after rotating it by `rotation` degrees."""
+
+    width, height = size
+    return (height, width) if rotation in (90, 270) else (width, height)
+
+
+def rotate_point(point: Sequence[float],
+                 size: Tuple[int, int],
+                 rotation: int) -> Tuple[int, int]:
+    """Maps a pixel of an image of the given (width, height) to the
+    same pixel of the image rotated clockwise by `rotation` degrees."""
+
+    x, y = point
+    width, height = size
+    if rotation == 90:
+        return int(height - 1 - y), int(x)
+    if rotation == 180:
+        return int(width - 1 - x), int(height - 1 - y)
+    if rotation == 270:
+        return int(y), int(width - 1 - x)
+    return int(x), int(y)
+
+
+class VideoOutput:
+    """A mp4 video writer that can rotate the frames (e.g. to show upright
+    a video recorded sideways), and draws the texts after the rotation,
+    so that they are always readable."""
+
+    def __init__(self,
+                 path: str,
+                 fps: float,
+                 size: Tuple[int, int],
+                 rotation: int = 0):
+        """Creates the video.
+
+        Args:
+            path: The path of the output video.
+            fps: The frame rate of the output video.
+            size: The (width, height) of the frames (before the rotation).
+            rotation: The clockwise rotation of the frames (0, 90, 180, 270).
+        """
+
+        self.size = size
+        self.rotation = rotation
+        self.writer = create_video_writer(path,
+                                          fps,
+                                          rotated_size(size, rotation))
+
+
+    def write(self,
+              img: np.ndarray,
+              lines: Iterable[str] = (),
+              labels: Iterable[Tuple[str, Sequence[float]]] = ()) -> None:
+        """Rotates and writes a frame.
+
+        Args:
+            img: The frame (BGR).
+            lines: Lines of text to draw in the top left corner
+                of the (rotated) frame.
+            labels: Texts to draw at the given positions, as pairs
+                (text, (x, y)) in the coordinates of the original frame.
+        """
+
+        img = rotate_image(img, self.rotation)
+        for text, position in labels:
+            draw_text_border(img,
+                             text,
+                             rotate_point(position, self.size, self.rotation))
+        lines = list(lines)
+        if lines:
+            draw_text_lines(img, lines)
+        self.writer.write(img)
+
+
+    def release(self) -> None:
+        """Closes the video."""
+
+        self.writer.release()

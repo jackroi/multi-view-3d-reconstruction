@@ -58,6 +58,12 @@ python -m mv3d -h
 python -m mv3d <command> -h
 ```
 
+The videos in `data/` are recorded with the camera on its side, so the
+debug videos produced by `detect`, `ar` and `carve` are rotated by 90
+degrees to show the objects upright (`--rotate 0` keeps the original
+orientation). Mask videos and csv files always use the original
+orientation, since they are inputs of the other commands.
+
 
 ## Quick start
 
@@ -190,7 +196,7 @@ python -m mv3d evaluate all data/ground-truth -d out/diff
 ### `detect`: marker detection
 
 ```bash
-python -m mv3d detect videos... [-o OUTPUT_DIR] [--flow 5] [--corner-sub-pix 3] [--fps FPS]
+python -m mv3d detect videos... [-o OUTPUT_DIR] [--flow 5] [--corner-sub-pix 3] [--fps FPS] [--rotate 90]
 python -m mv3d detect videos... -c CSV...      # draw existing csv files
 ```
 
@@ -220,6 +226,7 @@ invalid or duplicated ids are discarded.
 ```bash
 python -m mv3d ar videos... [-o OUTPUT_DIR] [--pose {solvepnp,homography,all}]
                   [-m CSV...] [-s MASK_VIDEO...] [--occlusion] [-p PARAMS...] [-c CAMERA]
+                  [--rotate 90]
 ```
 
 For every frame, estimates the camera pose from the marker and draws on
@@ -244,7 +251,7 @@ end. The output is `<video>_<pose-method>_ar.mp4`.
 python -m mv3d carve videos... [-o OUTPUT_DIR] [-p PARAMS...] [-n 128]
                      [--volume XMIN YMIN ZMIN XMAX YMAX ZMAX] [--pose {solvepnp,homography}]
                      [--max-error 2] [--dilation 2] [--votes 1]
-                     [--no-color] [--color-step 2] [--no-video]
+                     [--no-color] [--color-step 2] [--no-video] [--rotate 90]
                      [-m CSV...] [-s MASK_VIDEO...] [-c CAMERA]
 ```
 

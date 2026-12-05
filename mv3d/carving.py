@@ -46,9 +46,9 @@ import numpy as np
 from mv3d import ply
 from mv3d.camera import Camera, Undistorter
 from mv3d.detection import MarkerTable, MarkerTracker
-from mv3d.drawing import (box_vertices, cartesian_axes_coords, draw_box,
-                          draw_cartesian_axes, draw_concave_corners,
-                          draw_text_lines)
+from mv3d.drawing import (VideoOutput, box_vertices, cartesian_axes_coords,
+                          draw_box, draw_cartesian_axes, draw_concave_corners,
+                          draw_text_lines, rotate_image, rotated_size)
 from mv3d.fileio import (basename_no_ext, create_video_writer, iter_frames,
                          open_video, video_info)
 from mv3d.pose import (OUTLIER_THRESHOLD, Pose, PoseEstimationMethod,
@@ -657,6 +657,9 @@ class CarvingOptions:
     output_fps: Optional[float] = None
     """The fps of the debug videos (None: same as input)."""
 
+    rotation: int = 0
+    """Clockwise rotation (degrees) of the debug videos."""
+
 
 @dataclass
 class CarvingResult:
@@ -784,7 +787,7 @@ def carve_video(input_path: str,
         model_path = os.path.join(output_dir, f"{name}_model.mp4")
         render_model_video(input_path, model_path, camera, grid, occupancy,
                            surface, normals, colors, result.poses,
-                           options.output_fps)
+                           options.output_fps, options.rotation)
         result.outputs.append(model_path)
         log(f"\tModel video: {time.time() - start:.1f} s")
 
@@ -835,9 +838,10 @@ def carve(input_path: str,
     out = None
     if options.debug_video:
         out_path = os.path.join(output_dir, f"{name}_carving.mp4")
-        out = create_video_writer(out_path,
-                                  options.output_fps or fps,
-                                  (width, height))
+        out = VideoOutput(out_path,
+                          options.output_fps or fps,
+                          (width, height),
+                          options.rotation)
 
     result = CarvingResult(grid, None, None, {})
 
@@ -861,11 +865,10 @@ def carve(input_path: str,
         if pose is None:
             result.skipped_no_pose += 1
             if out is not None:
-                img = undistort.image(frame)
-                draw_text_lines(img, [f"frame {frame_index}",
-                                      f"marks: {len(points_2d)} "
-                                      "(not enough, frame skipped)"])
-                out.write(img)
+                out.write(undistort.image(frame),
+                          lines=[f"frame {frame_index}",
+                                 f"marks: {len(points_2d)} "
+                                 "(not enough, frame skipped)"])
             continue
 
         # check the quality of the pose: re-projection error of the marks
@@ -877,12 +880,11 @@ def carve(input_path: str,
         if rms_error > options.max_error:
             result.skipped_error += 1
             if out is not None:
-                img = undistort.image(frame)
-                draw_text_lines(img, [f"frame {frame_index}",
-                                      f"re-projection error: "
-                                      f"{rms_error:.2f} px "
-                                      "(too large, frame skipped)"])
-                out.write(img)
+                out.write(undistort.image(frame),
+                          lines=[f"frame {frame_index}",
+                                 f"re-projection error: "
+                                 f"{rms_error:.2f} px "
+                                 "(too large, frame skipped)"])
             continue
 
         result.poses[frame_index] = pose
@@ -901,14 +903,13 @@ def carve(input_path: str,
             img = undistort.image(frame)
             draw_carving_debug(img, camera, pose, grid, silhouette, step,
                                undistort.points(points_2d), points_3d)
-            draw_text_lines(img, [
+            out.write(img, lines=[
                 f"frame {frame_index}",
                 f"marks: {len(points_2d)} "
                 f"({np.sum(~inliers)} outliers)",
                 f"re-projection error: {rms_error:.2f} px",
                 f"voxels: {carver.count} (-{len(step.removed)})",
             ])
-            out.write(img)
 
     if out is not None:
         out.release()
@@ -1045,7 +1046,8 @@ def render_model_video(input_path: str,
                        normals: np.ndarray,
                        colors: Optional[np.ndarray],
                        poses: Dict[int, Pose],
-                       output_fps: Optional[float] = None) -> None:
+                       output_fps: Optional[float] = None,
+                       rotation: int = 0) -> None:
     """Renders a video that compares each frame (left) with the
     reconstructed model rendered from the same viewpoint (right).
 
@@ -1060,6 +1062,7 @@ def render_model_video(input_path: str,
         colors: The colors of the voxels, or None.
         poses: The camera pose of each (usable) frame.
         output_fps: The fps of the output video (None: same as input).
+        rotation: The clockwise rotation (degrees) of the two halves.
     """
 
     # only the surface voxels can be visible
@@ -1082,9 +1085,11 @@ def render_model_video(input_path: str,
     half_matrix = camera.matrix.copy()
     half_matrix[:2] *= scale
 
+    # the two halves are rotated separately, then placed side by side
+    half_w, half_h = rotated_size(half_size, rotation)
     out = create_video_writer(output_path,
                               output_fps or fps,
-                              (2 * half_size[0], half_size[1]))
+                              (2 * half_w, half_h))
 
     for frame_index, frame in enumerate(iter_frames(cap)):
         if frame_index not in poses:
@@ -1095,6 +1100,8 @@ def render_model_video(input_path: str,
         render = render_voxels(centers, surface_colors, surface_normals,
                                poses[frame_index], half_matrix,
                                grid.voxel_size, half_size)
+        frame = rotate_image(frame, rotation)
+        render = rotate_image(render, rotation)
         draw_text_lines(frame, [f"frame {frame_index}"], scale=0.7)
         draw_text_lines(render, ["reconstruction"], scale=0.7)
         out.write(np.hstack((frame, render)))

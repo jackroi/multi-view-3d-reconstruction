@@ -23,9 +23,9 @@ import numpy as np
 from mv3d import marker
 from mv3d.camera import Camera, Undistorter
 from mv3d.detection import MarkerTable, MarkerTracker
-from mv3d.drawing import (box_vertices, cartesian_axes_coords, draw_box,
-                          draw_cartesian_axes, draw_concave_corners)
-from mv3d.fileio import create_video_writer, iter_frames, open_video, video_info
+from mv3d.drawing import (VideoOutput, box_vertices, cartesian_axes_coords,
+                          draw_box, draw_cartesian_axes, draw_concave_corners)
+from mv3d.fileio import iter_frames, open_video, video_info
 from mv3d.pose import PoseEstimationMethod, estimate_pose, mae, rmse
 from mv3d.segmentation import segment_frames
 
@@ -43,7 +43,8 @@ def render_video(pose_estimation_method: PoseEstimationMethod,
                  camera: Camera,
                  markers: Union[MarkerTable, MarkerTracker],
                  silhouettes: Optional[Callable] = None,
-                 output_fps: Optional[float] = None) -> None:
+                 output_fps: Optional[float] = None,
+                 rotation: int = 0) -> None:
     """Estimates the camera pose and draws augmented reality objects
     onto the video.
 
@@ -67,6 +68,7 @@ def render_video(pose_estimation_method: PoseEstimationMethod,
             (binary mask) of the given frame. If provided, the parts
             of the cube that lie behind the object are hidden.
         output_fps: The fps of the output video (None: same as input).
+        rotation: The clockwise rotation (degrees) of the output video.
     """
 
     # get 3D coordinates of the points to project on the image
@@ -84,9 +86,10 @@ def render_video(pose_estimation_method: PoseEstimationMethod,
     video_width, video_height, fps, _ = video_info(cap)
 
     # create the output video
-    out = create_video_writer(output_path,
-                              output_fps or fps,
-                              (video_width, video_height))
+    out = VideoOutput(output_path,
+                      output_fps or fps,
+                      (video_width, video_height),
+                      rotation)
 
     # sum of RMSEs and MAEs after the i-th frame
     # to compute the average at the end

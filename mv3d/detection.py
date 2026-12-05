@@ -27,9 +27,8 @@ import cv2 as cv
 import numpy as np
 
 from mv3d import marker
-from mv3d.drawing import draw_text_border
-from mv3d.fileio import (InputError, create_video_writer, iter_frames,
-                         open_video, video_info)
+from mv3d.drawing import VideoOutput, draw_text_border
+from mv3d.fileio import InputError, iter_frames, open_video, video_info
 
 
 # ROI (region of interest) (x,y) containing the visible part of the marker
@@ -238,7 +237,8 @@ def detect_marker(input_path: str,
                   output_csv_path: str,
                   output_fps: Optional[float],
                   optical_flow_frames: int,
-                  corner_sub_pix_window: int) -> None:
+                  corner_sub_pix_window: int,
+                  rotation: int = 0) -> None:
     """Detects the marker, and produces a video with debug
     informations, and a csv file with the coordinates of the marks
     in the image reference system and in the marker's one for each frame.
@@ -266,6 +266,7 @@ def detect_marker(input_path: str,
         optical_flow_frames: The number of frames before recalculating points.
         corner_sub_pix_window: The winSize argument of the
             `cornerSubPix` function. If it is 0, `cornerSubPix` is not used.
+        rotation: The clockwise rotation (degrees) of the debug video.
     """
 
     # open the video contained in `input_path`
@@ -273,7 +274,7 @@ def detect_marker(input_path: str,
     width, height, fps, _ = video_info(cap)
 
     # create the debug video
-    out = create_video_writer(output_path, output_fps or fps, (width, height))
+    out = VideoOutput(output_path, output_fps or fps, (width, height), rotation)
 
     tracker = MarkerTracker(optical_flow_frames, corner_sub_pix_window)
 
@@ -287,10 +288,12 @@ def detect_marker(input_path: str,
 
         # draw marks' debug informations into the input video
         img = frame.copy()
+        labels = []
         draw_marks(img,
                    detection.polygons,
                    detection.ids,
-                   detection.concave_indexes)
+                   detection.concave_indexes,
+                   labels)
         if detection.prev_polygons is not None:
             # when optical flow used, draw arrows from previous to new point
             draw_optical_flow_arrows(img,
@@ -302,7 +305,7 @@ def detect_marker(input_path: str,
                                               .astype(np.int32))
 
         # write resulting image to output video
-        out.write(img)
+        out.write(img, labels=labels)
 
         # update (csv) table with information about each recognized mark
         # (marks with clearly wrong or duplicated ids are discarded)
@@ -695,7 +698,8 @@ def base_corner_indexes(concave_corner_index: int) -> Tuple[int, int]:
 def draw_marks(img: np.ndarray,
                marks: np.ndarray,
                mark_id_list: np.ndarray,
-               concave_corner_indexes: List[int]) -> None:
+               concave_corner_indexes: List[int],
+               labels: Optional[list] = None) -> None:
     """Draws the contour, the corners, and the mark id over each mark.
 
     Args:
@@ -703,6 +707,9 @@ def draw_marks(img: np.ndarray,
         marks: The list of marks.
         mark_id_list: The list of mark ids.
         concave_corner_indexes: The list of concave corner indexes.
+        labels: If provided, the mark ids are not drawn, but appended to
+            this list as pairs (text, position), to be drawn later
+            (e.g. after rotating the image).
     """
 
     if len(marks) == 0:
@@ -718,7 +725,7 @@ def draw_marks(img: np.ndarray,
                                           mark_id_list,
                                           concave_corner_indexes):
         # draw mark id
-        draw_mark_id(img, mark, mark_id, concave_idx)
+        draw_mark_id(img, mark, mark_id, concave_idx, labels)
 
         # draw corners (use a different color for the concave one)
         for i, point in enumerate(mark):
@@ -731,7 +738,8 @@ def draw_marks(img: np.ndarray,
 def draw_mark_id(img: np.ndarray,
                  mark: np.ndarray,
                  mark_id: int,
-                 concave_idx: int) -> None:
+                 concave_idx: int,
+                 labels: Optional[list] = None) -> None:
     """Draws the mark id over the given mark.
 
     Args:
@@ -739,11 +747,17 @@ def draw_mark_id(img: np.ndarray,
         mark: The mark (5 vertices).
         mark_id: The mark id.
         concave_idx: The index of the concave corner of the mark.
+        labels: If provided, the id is not drawn, but appended to this
+            list as a pair (text, position).
     """
 
     # draw the id close to one of the corners
     # that are opposite to the concave one
     position = mark[base_corner_indexes(concave_idx)[1]].astype(np.int32) + 5
+
+    if labels is not None:
+        labels.append((str(int(mark_id)), position))
+        return
 
     # draw id in white with a black border
     draw_text_border(img, str(int(mark_id)), position)
@@ -776,7 +790,8 @@ def draw_optical_flow_arrows(img: np.ndarray,
 def draw_csv(input_path: str,
              output_path: str,
              csv_path: str,
-             output_fps: Optional[float]) -> None:
+             output_fps: Optional[float],
+             rotation: int = 0) -> None:
     """Draws the given csv into the the given video.
 
     The csv is expected to have the following structure:
@@ -793,6 +808,7 @@ def draw_csv(input_path: str,
         output_path: The path where to store the video.
         csv_path: The path of the csv to draw.
         output_fps: The fps of the output video (None: same as input).
+        rotation: The clockwise rotation (degrees) of the output video.
     """
 
     # load the csv
@@ -802,7 +818,7 @@ def draw_csv(input_path: str,
     cap = open_video(input_path)
     width, height, fps, _ = video_info(cap)
 
-    out = create_video_writer(output_path, output_fps or fps, (width, height))
+    out = VideoOutput(output_path, output_fps or fps, (width, height), rotation)
 
     # process all the frames of the video
     for frame_count, frame in enumerate(iter_frames(cap)):
@@ -812,16 +828,15 @@ def draw_csv(input_path: str,
         mark_id_list = table.ids(frame_count)
 
         # go through all the corners
+        labels = []
         for corner, mark_id in zip(concave_corners, mark_id_list):
-            # draw id in white with a black border
-            draw_text_border(frame,
-                             str(int(mark_id)),
-                             corner.astype(np.int32) + 5)
+            # id in white with a black border (drawn after the rotation)
+            labels.append((str(int(mark_id)), corner.astype(np.int32) + 5))
 
             # draw a circle on the corner
             cv.circle(frame, corner.astype(np.int32), 4, (0,10,255), -1)
 
         # write resulting image to output video
-        out.write(frame)
+        out.write(frame, labels=labels)
 
     out.release()
